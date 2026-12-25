@@ -131,7 +131,11 @@ public:
                 std::string path = d + "/discord-ipc-" + std::to_string(i);
                 struct sockaddr_un sa {};
                 if (path.size() >= sizeof(sa.sun_path) || access(path.c_str(), F_OK) != 0) continue;
-                int s = socket(AF_UNIX, SOCK_STREAM, 0);
+                int s = socket(AF_UNIX, SOCK_STREAM
+#ifdef SOCK_CLOEXEC
+                               | SOCK_CLOEXEC
+#endif
+                               , 0);
                 if (s < 0) continue;
                 sa.sun_family = AF_UNIX;
                 std::strcpy(sa.sun_path, path.c_str());
