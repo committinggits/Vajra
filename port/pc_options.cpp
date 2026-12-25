@@ -182,10 +182,15 @@ bool g_fps_choices_valid = false;
 const std::vector<rsx_vk_mode>& display_modes()
 {
     if (!g_modes_valid) {
-        for (;;) {
+        for (int attempt = 0; attempt < 8; ++attempt) {
             const uint32_t n = rsx_vk_display_modes(nullptr, 0);
             g_modes.resize(n);
-            if (rsx_vk_display_modes(g_modes.data(), n) == n) break;
+            const uint32_t got = rsx_vk_display_modes(g_modes.data(), n);
+            if (got == n) break;
+            if (got < n) {
+                g_modes.resize(got);
+                break;
+            }
         }
         g_modes_valid = !g_modes.empty();
         g_res_choices_valid = false;
@@ -716,10 +721,13 @@ void load()
             if (key.compare(sizeof k_bind_prefix - 1, std::string::npos, k_action_keys[a])) continue;
             known = true;
             const char* at = val.c_str();
-            for (int s = 0; s < PAD_BINDING_SLOTS; s++, at += *at == ',') {
+            for (int s = 0; s < PAD_BINDING_SLOTS; s++) {
                 char* end = nullptr;
-                pad_binding_set(a, s, (int)std::strtol(at, &end, 10));
-                at = end;
+                const long v = std::strtol(at, &end, 10);
+                if (end != at) pad_binding_set(a, s, (int)v);
+                else end = const_cast<char*>(std::strchr(at, ','));
+                if (!end || *end != ',') break;
+                at = end + 1;
             }
         }
         if (!known) g_foreign.push_back(whole);
@@ -779,11 +787,11 @@ void save()
 
 void set(uint32_t row, uint32_t index)
 {
+    std::lock_guard<std::mutex> hold(g_settings_lock);
     if (binding_row(row) && index < PAD_BINDING_SLOTS && g_slot[row - k_rows] != index) {
         g_slot[row - k_rows] = index;
         g_swap_row = -1;
     }
-    std::lock_guard<std::mutex> hold(g_settings_lock);
     if (row >= k_rows) return;
     const Choices& list = k_options[row].choices();
     if (index >= list.size() || selected(row, list) == index) return;
@@ -1107,8 +1115,13 @@ std::string text_argument(const ppu_context* ctx, uint32_t i)
     const uint32_t at = (uint32_t)ctx->gpr[6] + i * k_value_size, type = vm_read32(at + 4);
     if ((type & 0xF) != k_value_string) return text;
     uint32_t chars = vm_read32(at + 8);
-    if (type & k_value_managed) chars = vm_read32(chars);
-    for (; const char c = (char)vm_read8(chars); ++chars) text += c;
+    if (type & k_value_managed) chars = chars ? vm_read32(chars) : 0;
+    if (!chars) return text;
+    for (size_t n = 0; n < 4096; ++n, ++chars) {
+        const char c = (char)vm_read8(chars);
+        if (!c) break;
+        text += c;
+    }
     return text;
 }
 

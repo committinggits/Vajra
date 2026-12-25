@@ -20,9 +20,11 @@ constexpr uint32_t k_property_detail = 0x64;
 
 inline bool object_name_eq(uint32_t object, const char* want)
 {
-    if (vm_read32(object + k_object_name + 4)) return false;
-    const uint32_t entry = vm_read32(vm_read32(k_gnames) + vm_read32(object + k_object_name) * 4);
-    if (vm_read32(entry) & 1) return false;
+    if (!object || !want || vm_read32(object + k_object_name + 4)) return false;
+    const uint32_t gnames = vm_read32(k_gnames);
+    if (!gnames) return false;
+    const uint32_t entry = vm_read32(gnames + vm_read32(object + k_object_name) * 4);
+    if (!entry || (vm_read32(entry) & 1)) return false;
     for (uint32_t at = entry + 8;; ++at, ++want) {
         const char c = (char)vm_read8(at);
         if (c != *want) return false;
@@ -133,10 +135,11 @@ inline uint32_t find_function_probe(const uint8_t* vb, uint32_t level, uint32_t 
         return __builtin_bswap32(v);
     };
     const uint32_t size = rd32(vb + level + 0xB8);
-    if (!size) return 0;
+    if (!size || (size & (size - 1u)) != 0) return 0;
     const uint32_t buckets = rd32(vb + level + 0xB4);
     const uint32_t table = buckets ? buckets : level + 0xB0;
     const uint32_t elements = rd32(vb + level + 0x80);
+    if (!elements) return 0;
     for (uint32_t i = rd32(vb + table + 4u * (index & (size - 1u))); (int32_t)i != -1;) {
         const uint8_t* ep = vb + elements + 20u * i;
         uint64_t raw;

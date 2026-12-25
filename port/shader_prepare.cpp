@@ -315,7 +315,18 @@ public:
         DWORD wrote = 0;
         return WriteFile(m_in, text, (DWORD)n, &wrote, nullptr) && wrote == n;
 #else
-        return write(m_in, text, n) == (ssize_t)n;
+        size_t sent = 0;
+        while (sent < n) {
+            const ssize_t w = write(m_in, text + sent, n - sent);
+            if (w > 0) {
+                sent += (size_t)w;
+            } else if (w < 0 && errno == EINTR) {
+                continue;
+            } else {
+                return false;
+            }
+        }
+        return true;
 #endif
     }
 
@@ -341,7 +352,7 @@ public:
         if (m_in >= 0) close(m_in);
         if (m_out >= 0) close(m_out);
         int status;
-        if (m_pid) waitpid(m_pid, &status, 0);
+        while (m_pid && waitpid(m_pid, &status, 0) < 0 && errno == EINTR) {}
 #endif
     }
 

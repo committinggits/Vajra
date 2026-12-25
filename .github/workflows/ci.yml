@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, "fix/**" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  host-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile and run standalone host tests
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror port/tests/test_host.cpp -o /tmp/test_host
+          /tmp/test_host
+
+      - name: Syntax-check Python tooling
+        run: python3 -m py_compile port/lift.py port/lift_firmware.py port/tools/*.py
+
+      - name: Validate recomplauncher.json
+        run: python3 -m json.tool recomplauncher.json > /dev/null
