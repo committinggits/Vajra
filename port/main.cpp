@@ -196,6 +196,10 @@ void crash_dump(const EXCEPTION_POINTERS* ep, const char* kind)
         DWORD64 image = 0;
         PRUNTIME_FUNCTION f = RtlLookupFunctionEntry(ctx.Rip, &image, nullptr);
         if (!f) {
+            MEMORY_BASIC_INFORMATION mbi{};
+            if (!ctx.Rsp || (ctx.Rsp & 7u) || !VirtualQuery(reinterpret_cast<LPCVOID>(ctx.Rsp), &mbi, sizeof mbi) ||
+                mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
+                break;
             ctx.Rip = *reinterpret_cast<DWORD64*>(ctx.Rsp);
             ctx.Rsp += 8;
             continue;

@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <initializer_list>
 
 #include "prx_loader.h"
@@ -22,7 +23,8 @@ extern "C" void ps3_load_prx_modules(void)
     for (const prx_module* m : { libsre_module(), libresc_module() }) {
         if (!prx_load_module(m, register_lifted).ok) {
             std::fprintf(stderr, "[prx] %s failed to load\n", m->name);
-            return;
+            std::fflush(stderr);
+            std::_Exit(1);
         }
     }
     spurs_register(0x30021480u, 0x30023680u, 0x3002A180u, 0x30026300u);
