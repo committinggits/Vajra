@@ -182,10 +182,15 @@ bool g_fps_choices_valid = false;
 const std::vector<rsx_vk_mode>& display_modes()
 {
     if (!g_modes_valid) {
-        for (;;) {
+        for (int attempt = 0; attempt < 8; ++attempt) {
             const uint32_t n = rsx_vk_display_modes(nullptr, 0);
             g_modes.resize(n);
-            if (rsx_vk_display_modes(g_modes.data(), n) == n) break;
+            const uint32_t got = rsx_vk_display_modes(g_modes.data(), n);
+            if (got == n) break;
+            if (got < n) {
+                g_modes.resize(got);
+                break;
+            }
         }
         g_modes_valid = !g_modes.empty();
         g_res_choices_valid = false;
@@ -716,10 +721,13 @@ void load()
             if (key.compare(sizeof k_bind_prefix - 1, std::string::npos, k_action_keys[a])) continue;
             known = true;
             const char* at = val.c_str();
-            for (int s = 0; s < PAD_BINDING_SLOTS; s++, at += *at == ',') {
+            for (int s = 0; s < PAD_BINDING_SLOTS; s++) {
                 char* end = nullptr;
-                pad_binding_set(a, s, (int)std::strtol(at, &end, 10));
-                at = end;
+                const long v = std::strtol(at, &end, 10);
+                if (end != at) pad_binding_set(a, s, (int)v);
+                else end = const_cast<char*>(std::strchr(at, ','));
+                if (!end || *end != ',') break;
+                at = end + 1;
             }
         }
         if (!known) g_foreign.push_back(whole);

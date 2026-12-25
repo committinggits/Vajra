@@ -279,7 +279,9 @@ uint64_t tick_now()
 bool ran_recently(const std::atomic<uint64_t>& tick)
 {
     const uint64_t bits = tick.load(std::memory_order_relaxed);
-    return bits && read_f64(k_current_time) <= from_bits64(bits) + read_f64(k_delta_seconds);
+    if (!bits) return false;
+    const double now = read_f64(k_current_time), prev = from_bits64(bits);
+    return now >= prev && now <= prev + read_f64(k_delta_seconds);
 }
 
 void take_mouse(float* dx, float* dy)
@@ -399,10 +401,11 @@ void homing(ppu_context* ctx, uint32_t stack, const Site* site, uint32_t directi
         x[i] = y[i] = vm_read_f32(scratch + 4 * i);
         d[i] = vm_read_f32(direction + 4 * i);
     }
-    const double whole = std::floor(k);
+    const double clamped_k = std::isfinite(k) ? std::clamp(k, 0.0, 64.0) : 0.0;
+    const double whole = std::floor(clamped_k);
     for (double n = 0; n < whole; ++n)
         advance(y, d, c);
-    advance(y, d, (float)(c * (k - whole)));
+    advance(y, d, (float)(c * (clamped_k - whole)));
     for (int i = 0; i < 3; ++i)
         vm_write_f32(result + 4 * i, y[i] - x[i]);
 }
@@ -555,7 +558,20 @@ struct Timer {
 
 double timer_rate(uint32_t actor, uint64_t name, uint32_t object, double rate)
 {
-    static thread_local std::unordered_map<uint64_t, Timer> timers;
+    struct TimerKey {
+        uint32_t actor;
+        uint32_t object;
+        uint64_t name;
+        bool operator==(const TimerKey& o) const { return actor == o.actor && object == o.object && name == o.name; }
+    };
+    struct TimerKeyHash {
+        size_t operator()(const TimerKey& k) const {
+            uint64_t h = (uint64_t)k.actor << 32 | k.object;
+            h ^= k.name * 0x9E3779B97F4A7C15ull + 0x9E3779B97F4A7C15ull + (h << 6) + (h >> 2);
+            return (size_t)h;
+        }
+    };
+    static thread_local std::unordered_map<TimerKey, Timer, TimerKeyHash> timers;
     if (timers.size() >= 8192)
         timers.clear();
     float armed_rate = 0, count = 0;
@@ -566,7 +582,7 @@ double timer_rate(uint32_t actor, uint64_t name, uint32_t object, double rate)
         }
     const double now = read_f64(k_current_time);
     const bool fired = armed_rate > 0 && count > armed_rate;
-    Timer& timer = timers[(uint64_t)actor << 32 | (uint32_t)(name >> 32)];
+    Timer& timer = timers[{ actor, object, name }];
     const bool measured = fired && timer.chained && now > timer.armed;
     if (measured)
         timer.dilation = count / (now - timer.armed);

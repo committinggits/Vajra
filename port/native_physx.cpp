@@ -931,9 +931,10 @@ void func_005CCB00(ppu_context* ctx) {
 namespace {
 
 inline void copy_body_state(const ppu_mm& m, uint32_t body) {
-    if (__builtin_expect(plain_store(m, body + 0x19C, 0x38), 1)) {
+    if (__builtin_expect(plain_store(m, body + 0x19C, 0x38) && vm_mm_ok(&m, body + 0xCC, 24) && vm_mm_ok(&m, body + 0x124, 28), 1)) {
         std::memcpy(m.vb + body + 0x1B8, m.vb + body + 0x124, 28);
         std::memcpy(m.vb + body + 0x19C, m.vb + body + 0xCC, 24);
+        vm_track_write(body + 0x19C, 0x38);
     } else {
         ppu_store_block(body + 0x1B8, m.vb + body + 0x124, 28);
         ppu_store_block(body + 0x19C, m.vb + body + 0xCC, 24);

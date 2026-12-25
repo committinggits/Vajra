@@ -26,20 +26,29 @@ template <typename F> F resolve(const char* name)
 
 }
 
-#define FFX_VK_FORWARD(ret, name, params, args)                                         \
+#define FFX_VK_FORWARD(ret, name, params, args, fallback)                               \
     extern "C" VKAPI_ATTR ret VKAPI_CALL name params                                    \
     {                                                                                   \
         static const PFN_##name fn = resolve<PFN_##name>(#name);                        \
+        if (!fn) return fallback;                                                       \
         return fn args;                                                                 \
     }
 
-FFX_VK_FORWARD(PFN_vkVoidFunction, vkGetDeviceProcAddr, (VkDevice device, const char* pName), (device, pName))
-FFX_VK_FORWARD(void, vkGetPhysicalDeviceProperties, (VkPhysicalDevice gpu, VkPhysicalDeviceProperties* out), (gpu, out))
-FFX_VK_FORWARD(void, vkGetPhysicalDeviceProperties2, (VkPhysicalDevice gpu, VkPhysicalDeviceProperties2* out), (gpu, out))
-FFX_VK_FORWARD(void, vkGetPhysicalDeviceFeatures, (VkPhysicalDevice gpu, VkPhysicalDeviceFeatures* out), (gpu, out))
-FFX_VK_FORWARD(void, vkGetPhysicalDeviceFeatures2, (VkPhysicalDevice gpu, VkPhysicalDeviceFeatures2* out), (gpu, out))
-FFX_VK_FORWARD(void, vkGetPhysicalDeviceMemoryProperties, (VkPhysicalDevice gpu, VkPhysicalDeviceMemoryProperties* out), (gpu, out))
+#define FFX_VK_FORWARD_VOID(name, params, args)                                         \
+    extern "C" VKAPI_ATTR void VKAPI_CALL name params                                   \
+    {                                                                                   \
+        static const PFN_##name fn = resolve<PFN_##name>(#name);                        \
+        if (!fn) return;                                                                \
+        fn args;                                                                        \
+    }
+
+FFX_VK_FORWARD(PFN_vkVoidFunction, vkGetDeviceProcAddr, (VkDevice device, const char* pName), (device, pName), nullptr)
+FFX_VK_FORWARD_VOID(vkGetPhysicalDeviceProperties, (VkPhysicalDevice gpu, VkPhysicalDeviceProperties* out), (gpu, out))
+FFX_VK_FORWARD_VOID(vkGetPhysicalDeviceProperties2, (VkPhysicalDevice gpu, VkPhysicalDeviceProperties2* out), (gpu, out))
+FFX_VK_FORWARD_VOID(vkGetPhysicalDeviceFeatures, (VkPhysicalDevice gpu, VkPhysicalDeviceFeatures* out), (gpu, out))
+FFX_VK_FORWARD_VOID(vkGetPhysicalDeviceFeatures2, (VkPhysicalDevice gpu, VkPhysicalDeviceFeatures2* out), (gpu, out))
+FFX_VK_FORWARD_VOID(vkGetPhysicalDeviceMemoryProperties, (VkPhysicalDevice gpu, VkPhysicalDeviceMemoryProperties* out), (gpu, out))
 FFX_VK_FORWARD(VkResult, vkEnumerateDeviceExtensionProperties, (VkPhysicalDevice gpu, const char* layer, uint32_t* count, VkExtensionProperties* out),
-               (gpu, layer, count, out))
+               (gpu, layer, count, out), VK_ERROR_INITIALIZATION_FAILED)
 FFX_VK_FORWARD(VkResult, vkCreateBuffer, (VkDevice device, const VkBufferCreateInfo* info, const VkAllocationCallbacks* alloc, VkBuffer* out),
-               (device, info, alloc, out))
+               (device, info, alloc, out), VK_ERROR_INITIALIZATION_FAILED)

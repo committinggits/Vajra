@@ -1,6 +1,8 @@
 #include "guest.h"
 #include "rsx_core.h"
 
+#include <mutex>
+
 namespace {
 
 constexpr uint32_t k_rhi = 0x019CF6B0;
@@ -10,14 +12,17 @@ constexpr uint32_t k_mark = 0x019CF8A8;
 constexpr uint32_t k_mark_copy = 0x01A75728;
 constexpr uint32_t k_stall_ticks = 0x01A55D90;
 constexpr uint32_t k_fence_label = 0xFF;
-constexpr int64_t k_wrap = 0x40000000;
+constexpr uint64_t k_wrap = 0x40000000;
 
 bool pending(uint64_t target, uint64_t done)
 {
     const uint64_t d = target - done;
-    const bool wrap = (int64_t)((int64_t)d < 0 ? 0 - d : d) > k_wrap;
-    return (int64_t)target > (int64_t)done || (wrap && (int64_t)target < (int64_t)done);
+    const uint64_t dist = (int64_t)d < 0 ? (uint64_t)0 - d : d;
+    const bool wrap = dist > k_wrap;
+    return wrap ? (int64_t)target < (int64_t)done : (int64_t)target > (int64_t)done;
 }
+
+std::mutex g_completed_lock;
 
 }
 
@@ -29,7 +34,11 @@ void func_00874EF0(ppu_context* ctx)
     const auto done = [&] {
         if (!pending(target, vm_read64(k_completed))) return true;
         seen = vm_read32(vm_read32(rhi + 0x54));
-        vm_write64(k_completed, seen);
+        {
+            std::lock_guard<std::mutex> lock(g_completed_lock);
+            const uint64_t prev = vm_read64(k_completed);
+            if (pending(seen, prev)) vm_write64(k_completed, seen);
+        }
         return !pending(target, seen);
     };
     if (done()) return;

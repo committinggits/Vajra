@@ -238,8 +238,9 @@ struct Search : OctreeBase {
     {
         const uint32_t fill = v.by_center ? 0 : zero, s = stack;
         const uint32_t result = allocate(s);
+        if (!result) return;
         w32(s, result + k_result_size);
-        if (result && vm_mm_st_ok(&m, result, 4) && vm_mm_st_ok(&m, result + k_result_size - 4, 4)) {
+        if (vm_mm_st_ok(&m, result, k_result_size)) {
             const uint32_t f = __builtin_bswap32(fill);
             const uint32_t record[k_result_size / 4] = {__builtin_bswap32(r32(octree + 0xC)), __builtin_bswap32(actor), f, f, f, f, f, f, f, ~0u, 0, 0,
                                                         __builtin_bswap32(prim), 0, 0, 0, 0, ~0u, 0};
@@ -249,14 +250,12 @@ struct Search : OctreeBase {
             w32(actor + 0x18C, tag);
             return;
         }
-        if (result) {
-            w32(result + 4, 0);
-            for (uint32_t k = 0x08; k <= 0x20; k += 4) w32(result + k, fill);
-            w32(result + 0x24, 0xFFFFFFFFu);
-            for (uint32_t k = 0x28; k <= 0x40; k += 4) w32(result + k, 0);
-            w32(result + 0x44, 0xFFFFFFFFu);
-            w32(result + 0x48, 0);
-        }
+        w32(result + 4, 0);
+        for (uint32_t k = 0x08; k <= 0x20; k += 4) w32(result + k, fill);
+        w32(result + 0x24, 0xFFFFFFFFu);
+        for (uint32_t k = 0x28; k <= 0x40; k += 4) w32(result + k, 0);
+        w32(result + 0x44, 0xFFFFFFFFu);
+        w32(result + 0x48, 0);
         w32(result + 4, actor);
         w32(result + 0x30, prim);
         w32(result, r32(octree + 0xC));
@@ -455,8 +454,9 @@ struct LineSearch : OctreeBase {
 
         const uint32_t s = stack;
         const uint32_t res = allocate(s);
+        if (!res) return false;
         w32(s, res + k_result_size);
-        if (res) copy_check_result(res, hit_ea);
+        copy_check_result(res, hit_ea);
         w32(res, r32(query + 0xC));
         w32(query + 0xC, res);
         return (flags & 0x200u) != 0;
@@ -659,8 +659,9 @@ struct SingleLineSearch : OctreeBase {
 
         const uint32_t s = stack;
         const uint32_t res = allocate(s);
+        if (!res) return false;
         fast_w32(s, res + k_result_size);
-        if (res) copy_check_result(res, hit_ea);
+        copy_check_result(res, hit_ea);
         fast_w32(res, fast32(query + 0xC));
         fast_w32(query + 0xC, res);
         const uint32_t prev_best = fast32(query + 0xD4);
@@ -869,8 +870,9 @@ struct OverlapSearch : OctreeBase {
         w32(hit_ea + 4, actor);
         const uint32_t s = stack;
         const uint32_t res = allocate(s);
+        if (!res) return;
         w32(s, res + k_result_size);
-        if (res) copy_check_result(res, hit_ea);
+        copy_check_result(res, hit_ea);
         w32(res, r32(query + 0xC));
         w32(query + 0xC, res);
         w32(actor + 0x18C, tag);

@@ -38,12 +38,16 @@ void func_00027BC8(ppu_context* ctx)
     uint32_t seen = *write, written = __builtin_bswap32(seen);
     ctx->gpr[4] = read;
     ctx->gpr[3] = written;
-    if (read != written) return;
+    if (read != written) {
+        PPU_FENCE(acquire);
+        return;
+    }
     for (unsigned spin = 0; spin < 64u; spin++) {
         ps3_pause();
         seen = *write;
         written = __builtin_bswap32(seen);
         if (read != written) {
+            PPU_FENCE(acquire);
             ctx->gpr[3] = written;
             return;
         }

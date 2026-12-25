@@ -30,9 +30,13 @@ bool lzf_decode(const uint8_t* d, size_t p, size_t outlen, size_t end, std::vect
             out.insert(out.end(), d + p, d + p + n);
             p += n;
         } else {
-            if (p + 2u > end) return false;
             size_t n = c >> 5;
-            if (n == 7u) n += d[p++];
+            if (n == 7u) {
+                if (p + 2u > end) return false;
+                n += d[p++];
+            } else if (p >= end) {
+                return false;
+            }
             const size_t back = ((size_t)(c & 31u) << 8) + d[p++] + 1u;
             if (back > out.size()) return false;
             const size_t ref = out.size() - back;
@@ -215,13 +219,13 @@ bool package::add_chunk(uint64_t at, uint64_t uoff)
     if (at + 16u > m_file->size() || !m_file->read(at, head, 16) || be32(head) != k_tag) return false;
     const uint32_t bs = be32(head + 4), total = be32(head + 12);
     if (!bs || (bs & (bs - 1u)) || bs > 0x100000u) return false;
-    const size_t count = (total + bs - 1u) / bs;
+    const size_t count = (size_t)(((uint64_t)total + bs - 1u) / bs);
     std::vector<uint8_t> table(count * 8u);
     uint64_t data = at + 16u + table.size();
     if (data > m_file->size() || !m_file->read(at + 16u, table.data(), table.size())) return false;
     for (size_t k = 0; k < count; k++) {
         const uint32_t cs = be32(&table[k * 8u]), us = be32(&table[k * 8u + 4]);
-        if (data + cs > m_file->size()) return false;
+        if (cs > m_file->size() - data) return false;
         m_blocks.push_back({ uoff, us, cs, data });
         uoff += us;
         data += cs;
@@ -237,7 +241,10 @@ const uint8_t* package::inflated(size_t b)
         if (!m_file->read(m_blocks[b].src, m_packed.data(), m_packed.size())) return nullptr;
         v.resize(m_blocks[b].usize);
         uLongf n = (uLongf)v.size();
-        if (uncompress(v.data(), &n, m_packed.data(), (uLong)m_packed.size()) != Z_OK || n != v.size()) return nullptr;
+        if (uncompress(v.data(), &n, m_packed.data(), (uLong)m_packed.size()) != Z_OK || n != v.size()) {
+            v.clear();
+            return nullptr;
+        }
     }
     return v.data();
 }

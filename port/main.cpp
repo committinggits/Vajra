@@ -477,6 +477,7 @@ std::filesystem::path default_data_dir(const std::filesystem::path& legacy)
     std::error_code ec;
     if (std::filesystem::exists(dir, ec)) return dir;
     std::filesystem::create_directories(dir, ec);
+    if (ec) return legacy;
     for (const char* name : { "asura_paths.ini", "asura_settings.ini", "asura.log", "user", "cache" }) {
         const std::filesystem::path from = legacy / name, to = dir / name;
         if (!std::filesystem::exists(from, ec)) continue;
@@ -535,7 +536,10 @@ void run_guest(uint32_t entry)
         pthread_attr_init(&attr);
         const bool started = (!stack || !pthread_attr_setstacksize(&attr, stack)) && !pthread_create(&thread, &attr, guest_main, (void*)(uintptr_t)entry);
         pthread_attr_destroy(&attr);
-        if (started) pthread_join(thread, nullptr);
+        if (started) {
+            pthread_join(thread, nullptr);
+            return;
+        }
     }
 }
 #endif

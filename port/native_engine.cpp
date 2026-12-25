@@ -47,17 +47,20 @@ struct ElementBox {
 
     bool hit(uint32_t elem) const
     {
-        __m128 a;
+        __m128 a, r;
         if (vm_mm_ok(&m, elem, 16)) {
             a = _mm_castsi128_ps(bswap16(_mm_loadu_si128(reinterpret_cast<const __m128i*>(m.vb + elem))));
+            r = splat_word(m.vb + (uint32_t)(elem + 12));
         } else {
-            uint8_t line[32];
-            std::memcpy(line, m.vb + (elem & ~15u), 16);
-            std::memcpy(line + 16, m.vb + ((elem + 11) & ~15u), 16);
-            a = _mm_castsi128_ps(bswap16(_mm_loadu_si128(reinterpret_cast<const __m128i*>(line + (elem & 15)))));
+            const uint32_t w0 = vm_read32_mm(&m, elem);
+            const uint32_t w1 = vm_read32_mm(&m, elem + 4);
+            const uint32_t w2 = vm_read32_mm(&m, elem + 8);
+            const uint32_t w3 = vm_read32_mm(&m, elem + 12);
+            a = _mm_castsi128_ps(_mm_setr_epi32((int)w0, (int)w1, (int)w2, (int)w3));
+            r = _mm_castsi128_ps(_mm_set1_epi32((int)w3));
         }
         a = _mm_andnot_ps(mask, a);
-        const __m128 r = _mm_andnot_ps(mask, splat_word(m.vb + (uint32_t)(elem + 12)));
+        r = _mm_andnot_ps(mask, r);
         const __m128 d = _mm_andnot_ps(sign, _mm_sub_ps(a, center));
         const __m128 s = _mm_add_ps(r, extent);
         return _mm_movemask_ps(_mm_cmpge_ps(s, d)) == 0xF;
@@ -448,7 +451,7 @@ void func_00CF08F0(ppu_context* ctx)
     const uint32_t blocks = total_floats >> 5;
     const uint32_t words = blocks * 34u + (rem ? rem + 2u : 0u);
     uint32_t cur;
-    if (!gcm_reserve(m, ctx, gcm_ctx, words & ~1u, 0x00CF0994, cur)) return;
+    if (!gcm_reserve(m, ctx, gcm_ctx, (words + 1u) & ~1u, 0x00CF0994, cur)) return;
 
     const uint32_t total_bytes = words * 4u;
     const uint32_t src_bytes = total_floats * 4u;
@@ -641,7 +644,7 @@ void func_00F60120(ppu_context* ctx)
     const uint32_t arr = vm_fast_read32(m, self + 0x88u);
     const int32_t pos = (int32_t)vm_fast_read32(m, self + 0x84u);
     const int32_t size = (int32_t)vm_fast_read32(m, arr + 4u);
-    if (pos + len > size) {
+    if (len < 0 || pos < 0 || len > size - pos) {
         vm_write32_mm(&m, self + 0x34u, 1u);
         return;
     }
@@ -658,7 +661,7 @@ void func_00035338(ppu_context* ctx)
     const int32_t pos = (int32_t)vm_fast_read32(m, self + 0x98u);
     const int32_t buf_pos = (int32_t)vm_fast_read32(m, self + 0x9Cu);
     const int32_t buf_end = (int32_t)vm_fast_read32(m, self + 0xA4u);
-    if (__builtin_expect(pos >= buf_pos && pos + len <= buf_end && vm_fast_read32(m, self + 0xB4u) == 0, 1)) {
+    if (__builtin_expect(len >= 0 && pos >= buf_pos && pos <= buf_end && len <= buf_end - pos && vm_fast_read32(m, self + 0xB4u) == 0, 1)) {
         const uint32_t src = vm_fast_read32(m, self + 0xACu) + (uint32_t)(pos - buf_pos);
         archive_copy_advance(m, ctx, self, dst, src, pos, len, 0x98u, 0x00035474);
         return;

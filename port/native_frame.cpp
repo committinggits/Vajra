@@ -33,10 +33,9 @@ void particle_step(void (*body)(ppu_context*), ppu_context* ctx, uint32_t field)
     const uint32_t indices = vm_read32_mm(&m, owner + 0x44);
     const uint32_t stride = vm_read32_mm(&m, owner + 0xD0);
     const uint32_t particles = (uint32_t)std::max((int32_t)vm_read32_mm(&m, owner + 0xD4), 0);
-    if (!particles)
+    if (!particles || !data || !indices || stride < field + Lanes * 4u)
         return run(body, ctx);
-    static thread_local std::vector<uint32_t> before;
-    before.resize((size_t)particles * Lanes);
+    std::vector<uint32_t> before((size_t)particles * Lanes);
     for (uint32_t p = 0; p < particles; ++p) {
         const uint32_t base = data + vm_read16_mm(&m, indices + p * 2u) * stride + field;
         for (uint32_t l = 0; l < Lanes; ++l)
@@ -142,13 +141,15 @@ void warmup_spawn_gate(const ppu_mm& m, uint32_t psc, double k, float dt)
         if (tr.same_time_ticks >= 4)
             tr.gate_until = now + (1.0 / 30.0) - 0.0005;
     } else {
+        if (now < tr.last_time)
+            tr.gate_until = -1.0;
         tr.same_time_ticks = 0;
         tr.last_time = now;
     }
 
     if (now + dt < tr.gate_until) {
         const uint32_t inst_data = vm_fast_read32(m, psc + 0x1E8);
-        const uint32_t inst_num = std::min(vm_fast_read32(m, psc + 0x1EC), 8u);
+        const uint32_t inst_num = inst_data ? std::min(vm_fast_read32(m, psc + 0x1EC), 8u) : 0u;
         for (uint32_t i = 0; i < inst_num; ++i) {
             const uint32_t inst = vm_fast_read32(m, inst_data + i * 4u);
             if (!inst) continue;
@@ -186,11 +187,18 @@ void func_006F7558(ppu_context* ctx)
     static thread_local uint32_t depth;
     const uint32_t current = vm_fast_read32(m, system + 0x44);
     uint32_t original = current;
+    bool found = false;
     for (uint32_t i = depth; i-- > 0;)
         if (active[i].system == system) {
             original = active[i].delta;
+            found = true;
             break;
         }
+    if (!found && depth >= std::size(active)) {
+        run(func_006F7558_lifted, ctx);
+        warmup_spawn_gate(m, psc, k, dt);
+        return;
+    }
     vm_fast_write32(m, system + 0x44, to_bits((float)(from_bits(original) * k)));
     const bool tracked = depth < std::size(active);
     if (tracked) active[depth++] = { system, original };

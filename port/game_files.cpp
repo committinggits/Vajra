@@ -110,7 +110,7 @@ bool read_all(const std::filesystem::path& path, std::vector<uint8_t>& out)
     ps3_vfile* f = ps3_vfile_open(utf8_from_path(path, true).c_str(), "rb");
     if (!f) return false;
     ps3_vstat st{};
-    if (ps3_vfile_fstat(f, &st) != 0) {
+    if (ps3_vfile_fstat(f, &st) != 0 || st.size < 0 || (uint64_t)st.size > 64ull * 1024 * 1024) {
         ps3_vfile_close(f);
         return false;
     }
@@ -678,7 +678,12 @@ std::string decrypt_text(const std::string& path, const std::string& exdata)
         ps3_vfile_close(f);
         return {};
     }
-    std::vector<uint8_t> data((size_t)npdrm_size(d));
+    const int64_t sz = npdrm_size(d);
+    if (sz <= 0 || (uint64_t)sz > 64ull * 1024 * 1024) {
+        npdrm_close(d);
+        return {};
+    }
+    std::vector<uint8_t> data((size_t)sz);
     const int64_t got = npdrm_read(d, 0, data.data(), data.size());
     npdrm_close(d);
     data.resize(got < 0 ? 0 : (size_t)got);
