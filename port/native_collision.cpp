@@ -189,7 +189,7 @@ void func_01272748(ppu_context* ctx)
     float max_v = vm_read_f32_mm(m, 0x0127272Cu);
     const int32_t count = (int32_t)vm_fast_read32(m, verts_arr + 4u);
     uint32_t vp = vm_fast_read32(m, verts_arr);
-    if (__builtin_expect(count > 0 && vm_mm_ok(&m, vp, (uint32_t)count * 12u), 1)) {
+    if (__builtin_expect(count > 0 && (uint32_t)count <= 0x15555555u && vm_mm_ok(&m, vp, (uint32_t)count * 12u), 1)) {
         const uint8_t* ptr = m.vb + vp;
         for (int32_t i = 0; i < count; ++i, ptr += 12) {
             uint32_t ux, uy, uz;

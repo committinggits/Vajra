@@ -787,11 +787,11 @@ void save()
 
 void set(uint32_t row, uint32_t index)
 {
+    std::lock_guard<std::mutex> hold(g_settings_lock);
     if (binding_row(row) && index < PAD_BINDING_SLOTS && g_slot[row - k_rows] != index) {
         g_slot[row - k_rows] = index;
         g_swap_row = -1;
     }
-    std::lock_guard<std::mutex> hold(g_settings_lock);
     if (row >= k_rows) return;
     const Choices& list = k_options[row].choices();
     if (index >= list.size() || selected(row, list) == index) return;
@@ -1115,8 +1115,13 @@ std::string text_argument(const ppu_context* ctx, uint32_t i)
     const uint32_t at = (uint32_t)ctx->gpr[6] + i * k_value_size, type = vm_read32(at + 4);
     if ((type & 0xF) != k_value_string) return text;
     uint32_t chars = vm_read32(at + 8);
-    if (type & k_value_managed) chars = vm_read32(chars);
-    for (; const char c = (char)vm_read8(chars); ++chars) text += c;
+    if (type & k_value_managed) chars = chars ? vm_read32(chars) : 0;
+    if (!chars) return text;
+    for (size_t n = 0; n < 4096; ++n, ++chars) {
+        const char c = (char)vm_read8(chars);
+        if (!c) break;
+        text += c;
+    }
     return text;
 }
 

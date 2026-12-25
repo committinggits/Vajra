@@ -279,21 +279,25 @@ if(WIN32)
         COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/upscalers/windows" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/upscalers"
         COMMENT "Copying upscaler DLLs beside Vajra.exe")
 else()
+    option(VAJRA_BUILD_APPIMAGE "Package Vajra-x86_64.AppImage on Linux" ON)
     set_target_properties(${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PORT_STAGE}")
-    set(PORT_RUNTIME "${PORT_STAGE}/runtime-x86_64")
-    file(DOWNLOAD https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 "${PORT_RUNTIME}"
-        EXPECTED_HASH SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d)
-    set(PORT_DESKTOP "${PORT_STAGE}/Vajra.desktop")
-    file(WRITE "${PORT_DESKTOP}" "[Desktop Entry]\nType=Application\nName=Vajra\nComment=Asura's Wrath PC Recompilation\nExec=Vajra\nIcon=Vajra\nCategories=Game;\nTerminal=false\nStartupWMClass=Vajra\n")
-    set(PORT_STRIPPED "${PORT_STAGE}/Vajra.stripped")
-    set(PORT_DEBUG "${PORT_STAGE}/Vajra.debug")
-    file(GLOB PORT_UPSCALERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/upscalers/linux/*")
-    set(PORT_UPSCALER_LIST "dir /upscalers 0755 0 0\n")
-    foreach(lib IN LISTS PORT_UPSCALERS)
-        get_filename_component(name "${lib}" NAME)
-        string(APPEND PORT_UPSCALER_LIST "file /upscalers/${name} 0755 0 0 ${lib}\n")
-    endforeach()
-    file(WRITE "${PORT_STAGE}/AppDir.list"
+    if(VAJRA_BUILD_APPIMAGE)
+        set(PORT_RUNTIME "${PORT_STAGE}/runtime-x86_64")
+        if(NOT EXISTS "${PORT_RUNTIME}")
+            file(DOWNLOAD https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 "${PORT_RUNTIME}"
+                EXPECTED_HASH SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d)
+        endif()
+        set(PORT_DESKTOP "${PORT_STAGE}/Vajra.desktop")
+        file(WRITE "${PORT_DESKTOP}" "[Desktop Entry]\nType=Application\nName=Vajra\nComment=Asura's Wrath PC Recompilation\nExec=Vajra\nIcon=Vajra\nCategories=Game;\nTerminal=false\nStartupWMClass=Vajra\n")
+        set(PORT_STRIPPED "${PORT_STAGE}/Vajra.stripped")
+        set(PORT_DEBUG "${PORT_STAGE}/Vajra.debug")
+        file(GLOB PORT_UPSCALERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/upscalers/linux/*")
+        set(PORT_UPSCALER_LIST "dir /upscalers 0755 0 0\n")
+        foreach(lib IN LISTS PORT_UPSCALERS)
+            get_filename_component(name "${lib}" NAME)
+            string(APPEND PORT_UPSCALER_LIST "file /upscalers/${name} 0755 0 0 ${lib}\n")
+        endforeach()
+        file(WRITE "${PORT_STAGE}/AppDir.list"
 "file /Vajra 0755 0 0 ${PORT_STRIPPED}
 slink /AppRun 0777 0 0 Vajra
 file /Vajra.desktop 0644 0 0 ${PORT_DESKTOP}
@@ -301,17 +305,19 @@ file /Vajra.png 0644 0 0 ${PORT_ICON}
 slink /.DirIcon 0777 0 0 Vajra.png
 file /recomplauncher.json 0644 0 0 ${PORT_RECOMPLAUNCHER_JSON}
 ${PORT_UPSCALER_LIST}")
-    find_program(ASURA_GENSQUASHFS gensquashfs REQUIRED)
-    set(PORT_SQUASHFS "${PORT_STAGE}/AppDir.squashfs")
-    set(PORT_APPIMAGE "${CMAKE_CURRENT_BINARY_DIR}/Vajra-x86_64.AppImage")
-    add_custom_command(
-        OUTPUT "${PORT_APPIMAGE}"
-        COMMAND "${CMAKE_OBJCOPY}" --only-keep-debug "$<TARGET_FILE:${PROJECT_NAME}>" "${PORT_DEBUG}"
-        COMMAND "${CMAKE_OBJCOPY}" --strip-all "--add-gnu-debuglink=${PORT_DEBUG}" "$<TARGET_FILE:${PROJECT_NAME}>" "${PORT_STRIPPED}"
-        COMMAND "${ASURA_GENSQUASHFS}" --pack-file "${PORT_STAGE}/AppDir.list" --compressor zstd --defaults mode=0755 --force "${PORT_SQUASHFS}"
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_appimage.py" "${PORT_RUNTIME}" "${PORT_SQUASHFS}" "${PORT_APPIMAGE}"
-        DEPENDS ${PROJECT_NAME} "${PORT_ICON}" "${PORT_DESKTOP}" "${PORT_STAGE}/AppDir.list" "${PORT_RECOMPLAUNCHER_JSON}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_appimage.py"
-                ${PORT_UPSCALERS}
-        COMMENT "Packing Vajra-x86_64.AppImage")
-    add_custom_target(AppImage ALL DEPENDS "${PORT_APPIMAGE}")
+        find_program(ASURA_GENSQUASHFS gensquashfs REQUIRED)
+        set(PORT_SQUASHFS "${PORT_STAGE}/AppDir.squashfs")
+        set(PORT_APPIMAGE "${CMAKE_CURRENT_BINARY_DIR}/Vajra-x86_64.AppImage")
+        add_custom_command(
+            OUTPUT "${PORT_APPIMAGE}"
+            COMMAND "${CMAKE_OBJCOPY}" --only-keep-debug "$<TARGET_FILE:${PROJECT_NAME}>" "${PORT_DEBUG}"
+            COMMAND "${CMAKE_OBJCOPY}" --strip-all "--add-gnu-debuglink=Vajra.debug" "$<TARGET_FILE:${PROJECT_NAME}>" "${PORT_STRIPPED}"
+            COMMAND "${ASURA_GENSQUASHFS}" --pack-file "${PORT_STAGE}/AppDir.list" --compressor zstd --defaults mode=0755 --force "${PORT_SQUASHFS}"
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_appimage.py" "${PORT_RUNTIME}" "${PORT_SQUASHFS}" "${PORT_APPIMAGE}"
+            WORKING_DIRECTORY "${PORT_STAGE}"
+            DEPENDS ${PROJECT_NAME} "${PORT_ICON}" "${PORT_DESKTOP}" "${PORT_STAGE}/AppDir.list" "${PORT_RECOMPLAUNCHER_JSON}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_appimage.py"
+                    ${PORT_UPSCALERS}
+            COMMENT "Packing Vajra-x86_64.AppImage")
+        add_custom_target(AppImage ALL DEPENDS "${PORT_APPIMAGE}")
+    endif()
 endif()

@@ -643,7 +643,10 @@ int main(int argc, char** argv)
     for (size_t i = 1; i < owned_args.size(); i++) {
         const std::string_view a = owned_args[i];
         auto take = [&](std::string_view flag, std::filesystem::path& out, bool allow_empty = false) -> bool {
-            if (a == flag && i + 1 < owned_args.size()) { out = path_from_utf8(owned_args[++i]); return true; }
+            if (a == flag && i + 1 < owned_args.size() && !owned_args[i + 1].starts_with("--")) {
+                out = path_from_utf8(owned_args[++i]);
+                return true;
+            }
             if (a.size() >= flag.size() + 1 && a.starts_with(flag) && a[flag.size()] == '=') {
                 if (!allow_empty && a.size() == flag.size() + 1) return false;
                 if (a.size() > flag.size() + 1) out = path_from_utf8(owned_args[i].substr(flag.size() + 1));
@@ -684,6 +687,8 @@ int main(int argc, char** argv)
     {
         std::error_code data_ec;
         std::filesystem::create_directories(data_dir, data_ec);
+        if (data_ec)
+            std::fprintf(stderr, "[vajra] failed to create data directory '%s': %s\n", data_dir.string().c_str(), data_ec.message().c_str());
     }
     pc_options_load(data_dir);
 

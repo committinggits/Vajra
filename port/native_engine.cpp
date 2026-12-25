@@ -184,7 +184,7 @@ void func_000E5548(ppu_context* ctx)
     const int32_t count = (int32_t)vm_read32_mm(&m, prop + 0x40);
     if (count > 0 && plain_copy(m, (uint32_t)prop, owner, graph)) {
         const uint32_t stride = vm_read32_mm(&m, prop + 0x44);
-        if (stride == 4u) {
+        if (stride == 4u && (uint32_t)count <= 0x3FFFFFFFu) {
             const uint32_t bytes = (uint32_t)count * 4u;
             if (__builtin_expect(vm_mm_ok(&m, src, bytes) && plain_store(m, dst, bytes), 1)) {
                 std::memmove(m.vb + dst, m.vb + src, bytes);

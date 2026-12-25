@@ -304,6 +304,7 @@ bool read_rap_bytes(const std::filesystem::path& file, std::array<uint8_t, 16>& 
     uint8_t buf[96];
     in.read(reinterpret_cast<char*>(buf), sizeof buf);
     const size_t n = (size_t)in.gcount();
+    if (n == sizeof buf && in.peek() != std::char_traits<char>::eof()) return false;
     if (n == 16) {
         std::memcpy(out.data(), buf, 16);
         return true;

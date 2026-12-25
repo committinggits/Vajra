@@ -758,7 +758,14 @@ void func_00392F08(ppu_context* ctx) {
             while (node != 0 && (uint32_t)num_hits < 64u) {
                 const float t = vm_read_f32_mm(m, node + 0x20) * best_time;
                 vm_write_f32_mm(m, node + 0x20, t);
-                std::memcpy(m.vb + hits_ea + (uint32_t)num_hits * 0x4Cu, m.vb + node, 0x4C);
+                const uint32_t hit_dst = hits_ea + (uint32_t)num_hits * 0x4Cu;
+                if (vm_mm_ok(&m, node, 0x4C) && plain_store(m, hit_dst, 0x4C)) {
+                    std::memcpy(m.vb + hit_dst, m.vb + node, 0x4C);
+                    vm_track_write(hit_dst, 0x4C);
+                } else {
+                    for (uint32_t k = 0; k < 0x4Cu; k += 4u)
+                        vm_write32_mm(&m, hit_dst + k, vm_read32_mm(&m, node + k));
+                }
                 num_hits++;
                 node = vm_fast_read32(m, node);
             }
@@ -795,7 +802,14 @@ void func_00392F08(ppu_context* ctx) {
 
     uint32_t dst = top;
     for (int32_t i = 0; i < num_hits; ++i) {
-        std::memcpy(m.vb + dst, m.vb + hits_ea + (uint32_t)i * 0x4Cu, 0x4C);
+        const uint32_t hit_src = hits_ea + (uint32_t)i * 0x4Cu;
+        if (vm_mm_ok(&m, hit_src, 0x4C) && plain_store(m, dst, 0x4C)) {
+            std::memcpy(m.vb + dst, m.vb + hit_src, 0x4C);
+            vm_track_write(dst, 0x4C);
+        } else {
+            for (uint32_t k = 0; k < 0x4Cu; k += 4u)
+                vm_write32_mm(&m, dst + k, vm_read32_mm(&m, hit_src + k));
+        }
         const uint32_t next_ptr = (i + 1 < num_hits) ? (dst + 0x4Cu) : 0u;
         vm_fast_write32(m, dst, next_ptr);
         dst += 0x4Cu;
@@ -1027,7 +1041,13 @@ void func_00AD0C68(ppu_context* ctx) {
                 idx++;
                 if (vm_read8_mm(&m, body + 0x54) != 0) continue;
 
-                std::memset(m.vb + sp + 0x74, 0, 0x18);
+                if (plain_store(m, sp + 0x74, 0x18)) {
+                    std::memset(m.vb + sp + 0x74, 0, 0x18);
+                    vm_track_write(sp + 0x74, 0x18);
+                } else {
+                    for (uint32_t k = 0; k < 0x18u; k += 4u)
+                        vm_write32_mm(&m, sp + 0x74 + k, 0);
+                }
                 ctx->gpr[3] = vm_fast_read32(m, body + 0xE8);
                 ctx->gpr[4] = 2;
                 ctx->gpr[5] = sp + 0x74;
